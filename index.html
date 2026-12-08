@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>瘋狂打地鼠</title>
+  <style>
+    :root {
+      --bg-sky: #fff8e7;
+      --bg-meadow: #c8f2b8;
+      --card-bg: #ffffff;
+      --primary: #ff6b4a;
+      --primary-dark: #e04e2d;
+      --secondary: #4ecdc4;
+      --secondary-dark: #33aaa2;
+      --accent: #ffd166;
+      --text-main: #2d2a32;
+      --text-muted: #6e6a78;
+      --hole-rim: #8d5836;
+      --hole-inner: #4a2c18;
+      --shadow-soft: 0 12px 30px rgba(77, 45, 24, 0.14);
+      --shadow-btn: 0 6px 0 var(--primary-dark);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+      background: linear-gradient(180deg, #fff5d6 0%, #e7f9d8 52%, #bfe9ae 100%);
+      overflow-x: hidden;
+    }
+
+    .page-wrapper {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 14px 24px;
+      gap: 14px;
+    }
+
+    .game-container {
+      width: 100%;
+      max-width: 540px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      border-radius: 28px;
+      padding: 18px 18px 22px;
+      box-shadow: var(--shadow-soft);
+      border: 3px solid #ffffff;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 頂部標題與狀態列 */
+    .header {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    .game-title {
+      margin: 0 0 12px;
+      font-size: clamp(1.65rem, 5vw, 2.25rem);
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: var(--primary);
+      text-shadow: 0 3px 0 #ffe0d6;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .hud-box {
+      background: #fff9ec;
+      border: 2px solid #ffe4a3;
+      border-radius: 18px;
+      padding: 8px 6px;
+      text-align: center;
+      transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .hud-box.bump {
+      transform: scale(1.06);
+      background: #fff0c2;
+    }
+
+    .hud-box.danger {
+      background: #ffe5e0;
+      border-color: #ff8a75;
+      animation: pulseDanger 0.7s infinite alternate;
+    }
+
+    @keyframes pulseDanger {
+      from { transform: scale(1); }
+      to { transform: scale(1.04); }
+    }
+
+    .hud-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .hud-value {
+      font-size: clamp(1.25rem, 4vw, 1.65rem);
+      font-weight: 900;
+      color: var(--text-main);
+      line-height: 1.15;
+    }
+
+    .hud-box.danger .hud-value {
+      color: #d9381e;
+    }
+
+    /* 難度提示膠囊 */
+    .difficulty-bar {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #5c5346;
+    }
+
+    .difficulty-badge {
+      background: var(--accent);
+      color: #4a2c18;
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-weight: 800;
+      box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.08);
+      transition: background-color 0.25s ease, transform 0.2s ease;
+    }
+
+    .difficulty-badge.lv2 { background: #ffd166; }
+    .difficulty-badge.lv3 { background: #ffab5e; }
+    .difficulty-badge.lv4 { background: #ff7b6b; color: #ffffff; }
+    .difficulty-badge.lv5 { background: #e63946; color: #ffffff; }
+
+    /* 3x3 地鼠洞口舞台 */
+    .board-wrapper {
+      position: relative;
+      background: linear-gradient(180deg, #9be57c 0%, #7ad15b 100%);
+      border-radius: 24px;
+      padding: clamp(14px, 3.5vw, 24px);
+      border: 3px solid #66be48;
+      box-shadow: inset 0 5px 12px rgba(58, 128, 34, 0.25);
+    }
+
+    .grid-3x3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: clamp(12px, 3vw, 20px);
+    }
+
+    .hole-cell {
+      position: relative;
+      aspect-ratio: 1 / 0.95;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    /* 地鼠遮罩區域（讓地鼠從洞口往上冒出並被洞緣遮住下半身） */
+    .mole-stage {
+      position: relative;
+      width: 86%;
+      height: 82%;
+      overflow: hidden;
+      border-radius: 0 0 46% 46% / 0 0 35% 35%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .mole {
+      width: 78%;
+      max-width: 118px;
+      transform: translateY(108%);
+      transition: transform 0.16s cubic-bezier(0.22, 1.28, 0.36, 1);
+      pointer-events: auto;
+      cursor: pointer;
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.2));
+      will-change: transform;
+    }
+
+    .hole-cell.active .mole {
+      transform: translateY(8%);
+    }
+
+    .hole-cell.whacked .mole {
+      transform: translateY(20%) scale(0.92, 0.78);
+      transition: transform 0.12s ease-out;
+    }
+
+    .mole svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* 洞口土堆與深洞 */
+    .hole-back {
+      position: absolute;
+      bottom: 6%;
+      width: 88%;
+      height: 36%;
+      background: radial-gradient(ellipse at center, var(--hole-inner) 0%, #2d180b 85%);
+      border-radius: 50%;
+      z-index: 1;
+      box-shadow: inset 0 6px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .hole-front-rim {
+      position: absolute;
+      bottom: 2%;
+      width: 92%;
+      height: 24%;
+      background: linear-gradient(180deg, #b57448 0%, var(--hole-rim) 70%, #6b3f22 100%);
+      border-radius: 50%;
+      z-index: 3;
+      pointer-events: none;
+      box-shadow: 0 4px 0 rgba(74, 44, 24, 0.35), inset 0 2px 3px rgba(255, 224, 190, 0.35);
+    }
+
+    /* 點擊空洞時的輕微水波/土塵回饋 */
+    .miss-puff {
+      position: absolute;
+      bottom: 12%;
+      width: 44%;
+      height: 16%;
+      border: 2px dashed rgba(255, 255, 255, 0.75);
+      border-radius: 50%;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      transform: scale(0.6);
+    }
+
+    .hole-cell.missed .miss-puff {
+      animation: missAnim 0.32s ease-out forwards;
+    }
+
+    @keyframes missAnim {
+      0% {
+        opacity: 0.9;
+        transform: scale(0.65);
+      }
+      100% {
+        opacity: 0;
+        transform: scale(1.25);
+      }
+    }
+
+    /* 命中 +10 分浮動提示與星光特效 */
+    .score-popup {
+      position: absolute;
+      top: 6%;
+      left: 50%;
+      transform: translate(-50%, 0) scale(0.7);
+      background: #ff4757;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: clamp(1rem, 3.2vw, 1.3rem);
+      padding: 3px 11px;
+      border-radius: 999px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 10px rgba(255, 71, 87, 0.35);
+      z-index: 10;
+      pointer-events: none;
+      white-space: nowrap;
+      animation: popupFloat 0.65s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+    }
+
+    @keyframes popupFloat {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, 8px) scale(0.65);
+      }
+      25% {
+        opacity: 1;
+        transform: translate(-50%, -6px) scale(1.12);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -44px) scale(0.95);
+      }
+    }
+
+    .hit-star {
+      position: absolute;
+      top: 28%;
+      left: 50%;
+      font-size: 1.35rem;
+      pointer-events: none;
+      z-index: 9;
+      animation: starBurst 0.45s ease-out forwards;
+    }
+
+    @keyframes starBurst {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, -24px))) scale(1.2) rotate(45deg);
+      }
+    }
+
+    /* 開始與結束覆蓋層 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(45, 42, 50, 0.56);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 20;
+      border-radius: 24px;
+      transition: opacity 0.22s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 390px;
+      background: #ffffff;
+      border-radius: 24px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24);
+      border: 3px solid #ffe4a3;
+    }
+
+    .modal-emoji {
+      font-size: 2.8rem;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+
+    .modal-title {
+      margin: 0 0 8px;
+      font-size: 1.55rem;
+      font-weight: 900;
+      color: var(--text-main);
+    }
+
+    .modal-desc {
+      margin: 0 0 18px;
+      font-size: 0.95rem;
+      line-height: 1.55;
+      color: var(--text-muted);
+    }
+
+    .result-stats {
+      background: #fff9ec;
+      border: 2px solid #ffe4a3;
+      border-radius: 18px;
+      padding: 14px 12px;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .result-item-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-weight: 700;
+      display: block;
+    }
+
+    .result-item-val {
+      font-size: 1.65rem;
+      font-weight: 900;
+      color: var(--primary);
+    }
+
+    .new-record-tag {
+      display: none;
+      margin: -8px auto 14px;
+      background: linear-gradient(90deg, #ff6b4a, #ff9f1c);
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 4px 14px;
+      border-radius: 999px;
+      width: fit-content;
+      box-shadow: 0 4px 10px rgba(255, 107, 74, 0.3);
+    }
+
+    .new-record-tag.show {
+      display: block;
+      animation: bounceTag 0.6s infinite alternate;
+    }
+
+    @keyframes bounceTag {
+      from { transform: translateY(0); }
+      to { transform: translateY(-3px); }
+    }
+
+    .btn-primary {
+      width: 100%;
+      border: none;
+      border-radius: 18px;
+      background: linear-gradient(180deg, #ff7c5e 0%, var(--primary) 100%);
+      color: #ffffff;
+      font-size: 1.15rem;
+      font-weight: 900;
+      letter-spacing: 1px;
+      padding: 14px 20px;
+      cursor: pointer;
+      box-shadow: var(--shadow-btn);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.04);
+    }
+
+    .btn-primary:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 var(--primary-dark);
+    }
+
+    /* 下方操作說明與重新開始列 */
+    .footer-panel {
+      margin-top: 14px;
+      background: #f8fafc;
+      border: 2px solid #e2e8f0;
+      border-radius: 18px;
+      padding: 12px 14px;
+    }
+
+    .guide-title {
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: var(--text-main);
+      margin: 0 0 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .btn-restart-mini {
+      border: none;
+      background: var(--secondary);
+      color: #ffffff;
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 6px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--secondary-dark);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      white-space: nowrap;
+    }
+
+    .btn-restart-mini:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--secondary-dark);
+    }
+
+    .guide-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      color: var(--text-muted);
+    }
+
+    .guide-list li strong {
+      color: var(--text-main);
+    }
+
+    @media (max-width: 400px) {
+      .game-container {
+        padding: 14px 12px 18px;
+        border-radius: 22px;
+      }
+
+      .hud-grid {
+        gap: 6px;
+      }
+
+      .hud-box {
+        padding: 6px 4px;
+        border-radius: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-wrapper">
+    <section class="game-container" aria-label="瘋狂打地鼠遊戲區">
+      <!-- 頂部：遊戲名稱、分數、剩餘時間、最高分 -->
+      <header class="header">
+        <h1 class="game-title">
+          <span>🐹</span>
+          <span>瘋狂打地鼠</span>
+        </h1>
+
+        <div class="hud-grid">
+          <div class="hud-box" id="scoreBox">
+            <span class="hud-label">目前分數</span>
+            <span class="hud-value" id="scoreDisplay">0</span>
+          </div>
+
+          <div class="hud-box" id="timeBox">
+            <span class="hud-label">剩餘時間</span>
+            <span class="hud-value" id="timeDisplay">60s</span>
+          </div>
+
+          <div class="hud-box" id="highScoreBox">
+            <span class="hud-label">最高紀錄</span>
+            <span class="hud-value" id="highScoreDisplay">0</span>
+          </div>
+        </div>
+
+        <div class="difficulty-bar">
+          <span>目前難度：</span>
+          <span class="difficulty-badge lv1" id="difficultyBadge">Lv.1 悠閒暖身</span>
+        </div>
+      </header>
+
+      <!-- 中間：3x3 地鼠洞口舞台 -->
+      <div class="board-wrapper">
+        <div class="grid-3x3" id="board" role="grid" aria-label="3乘3地鼠洞口"></div>
+
+        <!-- 開始畫面 -->
+        <div class="overlay" id="startOverlay">
+          <div class="modal-card">
+            <div class="modal-emoji">🔨🐹</div>
+            <h2 class="modal-title">準備好打地鼠了嗎？</h2>
+            <p class="modal-desc">
+              60 秒限時挑戰！地鼠會從 9 個洞口隨機冒出，越到後面速度越快喔！
+            </p>
+            <button type="button" class="btn-primary" id="startBtn">開始遊戲</button>
+          </div>
+        </div>
+
+        <!-- 遊戲結束畫面 -->
+        <div class="overlay hidden" id="endOverlay">
+          <div class="modal-card">
+            <div class="modal-emoji" id="resultEmoji">🎉</div>
+            <h2 class="modal-title" id="resultTitle">時間到！</h2>
+            <div class="new-record-tag" id="newRecordTag">🏆 打破最高紀錄！</div>
+            <div class="result-stats">
+              <div>
+                <span class="result-item-label">最終分數</span>
+                <span class="result-item-val" id="finalScore">0</span>
+              </div>
+              <div>
+                <span class="result-item-label">最高紀錄</span>
+                <span class="result-item-val" id="finalHighScore">0</span>
+              </div>
+            </div>
+            <p class="modal-desc" id="resultComment">表現超棒，再來一局挑戰更高分吧！</p>
+            <button type="button" class="btn-primary" id="restartModalBtn">重新開始</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下方：遊戲操作說明與重新開始按鈕 -->
+      <footer class="footer-panel">
+        <div class="guide-title">
+          <span>🎮 遊戲操作說明</span>
+          <button type="button" class="btn-restart-mini" id="restartBarBtn">重新開始</button>
+        </div>
+        <ul class="guide-list">
+          <li><strong>點擊或觸碰</strong>冒出的地鼠即可得分，每打中一隻 <strong>+10 分</strong>。</li>
+          <li>點擊<strong>空洞</strong>不會加分；限時 <strong>60 秒</strong>，時間越少地鼠出沒越快！</li>
+          <li>支援電腦滑鼠與手機螢幕觸控，最高分會自動保存在瀏覽器中。</li>
+        </ul>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const GAME_DURATION = 60;
+      const POINTS_PER_HIT = 10;
+      const HOLE_COUNT = 9;
+      const STORAGE_KEY = 'crazy_whack_a_mole_high_score_v1';
+
+      const MOLE_NORMAL_SVG = `
+        <svg viewBox="0 0 120 124" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="28" cy="36" r="15" fill="#9c6644" stroke="#5c3a21" stroke-width="4"/>
+          <circle cx="28" cy="36" r="8" fill="#f4a28c"/>
+          <circle cx="92" cy="36" r="15" fill="#9c6644" stroke="#5c3a21" stroke-width="4"/>
+          <circle cx="92" cy="36" r="8" fill="#f4a28c"/>
+          <path d="M20 124 L20 62 C20 28 100 28 100 62 L100 124 Z" fill="#b07d56" stroke="#5c3a21" stroke-width="4.5" stroke-linejoin="round"/>
+          <ellipse cx="60" cy="88" rx="30" ry="26" fill="#edd3b0"/>
+          <circle cx="43" cy="56" r="8.5" fill="#2b1d14"/>
+          <circle cx="40.5" cy="53" r="3" fill="#ffffff"/>
+          <circle cx="77" cy="56" r="8.5" fill="#2b1d14"/>
+          <circle cx="74.5" cy="53" r="3" fill="#ffffff"/>
+          <ellipse cx="31" cy="68" rx="7" ry="4.5" fill="#ff8fa3" opacity="0.75"/>
+          <ellipse cx="89" cy="68" rx="7" ry="4.5" fill="#ff8fa3" opacity="0.75"/>
+          <ellipse cx="60" cy="65" rx="9" ry="6.5" fill="#ff758f" stroke="#5c3a21" stroke-width="2.5"/>
+          <ellipse cx="57.5" cy="63" r="2" fill="#ffd6e0"/>
+          <path d="M51 74 Q60 82 69 74" fill="none" stroke="#5c3a21" stroke-width="3" stroke-linecap="round"/>
+          <rect x="56" y="76" width="8" height="7" rx="1.5" fill="#ffffff" stroke="#5c3a21" stroke-width="2"/>
+        </svg>
+      `;
+
+      const MOLE_WHACKED_SVG = `
+        <svg viewBox="0 0 120 124" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="28" cy="40" r="15" fill="#9c6644" stroke="#5c3a21" stroke-width="4"/>
+          <circle cx="28" cy="40" r="8" fill="#f4a28c"/>
+          <circle cx="92" cy="40" r="15" fill="#9c6644" stroke="#5c3a21" stroke-width="4"/>
+          <circle cx="92" cy="40" r="8" fill="#f4a28c"/>
+          <path d="M20 124 L20 65 C20 32 100 32 100 65 L100 124 Z" fill="#b07d56" stroke="#5c3a21" stroke-width="4.5" stroke-linejoin="round"/>
+          <ellipse cx="60" cy="90" rx="30" ry="25" fill="#edd3b0"/>
+          <path d="M36 53 L48 59 L36 65" fill="none" stroke="#2b1d14" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M84 53 L72 59 L84 65" fill="none" stroke="#2b1d14" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="31" cy="70" rx="7.5" ry="4.5" fill="#ff6b8b" opacity="0.85"/>
+          <ellipse cx="89" cy="70" rx="7.5" ry="4.5" fill="#ff6b8b" opacity="0.85"/>
+          <ellipse cx="60" cy="67" rx="9" ry="6.5" fill="#ff758f" stroke="#5c3a21" stroke-width="2.5"/>
+          <ellipse cx="60" cy="79" rx="7" ry="6" fill="#802a3c" stroke="#5c3a21" stroke-width="2.5"/>
+        </svg>
+      `;
+
+      const boardEl = document.getElementById('board');
+      const scoreEl = document.getElementById('scoreDisplay');
+      const timeEl = document.getElementById('timeDisplay');
+      const highScoreEl = document.getElementById('highScoreDisplay');
+      const scoreBoxEl = document.getElementById('scoreBox');
+      const timeBoxEl = document.getElementById('timeBox');
+      const difficultyBadgeEl = document.getElementById('difficultyBadge');
+
+      const startOverlayEl = document.getElementById('startOverlay');
+      const endOverlayEl = document.getElementById('endOverlay');
+      const startBtnEl = document.getElementById('startBtn');
+      const restartModalBtnEl = document.getElementById('restartModalBtn');
+      const restartBarBtnEl = document.getElementById('restartBarBtn');
+
+      const resultEmojiEl = document.getElementById('resultEmoji');
+      const resultTitleEl = document.getElementById('resultTitle');
+      const newRecordTagEl = document.getElementById('newRecordTag');
+      const finalScoreEl = document.getElementById('finalScore');
+      const finalHighScoreEl = document.getElementById('finalHighScore');
+      const resultCommentEl = document.getElementById('resultComment');
+
+      let holes = [];
+      let score = 0;
+      let highScore = loadHighScore();
+      let timeLeft = GAME_DURATION;
+      let isPlaying = false;
+      let lastHoleIndex = -1;
+
+      let countdownTimerId = null;
+      let spawnTimerId = null;
+      let holeTimeouts = new Map();
+
+      function loadHighScore() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          const parsed = parseInt(saved, 10);
+          return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        } catch (err) {
+          return 0;
+        }
+      }
+
+      function saveHighScore(value) {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(value));
+        } catch (err) {}
+      }
+
+      function getDifficultyConfig(remainingSec) {
+        const elapsed = GAME_DURATION - remainingSec;
+        if (elapsed < 12) {
+          return { level: 1, label: 'Lv.1 悠閒暖身', cssClass: 'lv1', spawnInterval: 920, stayDuration: 1150, maxSimultaneous: 1 };
+        }
+        if (elapsed < 24) {
+          return { level: 2, label: 'Lv.2 節奏加快', cssClass: 'lv2', spawnInterval: 740, stayDuration: 950, maxSimultaneous: 2 };
+        }
+        if (elapsed < 38) {
+          return { level: 3, label: 'Lv.3 眼明手快', cssClass: 'lv3', spawnInterval: 580, stayDuration: 780, maxSimultaneous: 2 };
+        }
+        if (elapsed < 50) {
+          return { level: 4, label: 'Lv.4 瘋狂亂竄', cssClass: 'lv4', spawnInterval: 450, stayDuration: 640, maxSimultaneous: 3 };
+        }
+        return { level: 5, label: 'Lv.5 極限衝刺', cssClass: 'lv5', spawnInterval: 350, stayDuration: 520, maxSimultaneous: 3 };
+      }
+
+      function updateDifficultyUI() {
+        const cfg = getDifficultyConfig(isPlaying ? timeLeft : GAME_DURATION);
+        difficultyBadgeEl.textContent = cfg.label;
+        difficultyBadgeEl.className = `difficulty-badge ${cfg.cssClass}`;
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = String(score);
+        timeEl.textContent = `${timeLeft}s`;
+        highScoreEl.textContent = String(highScore);
+
+        if (isPlaying && timeLeft <= 10) {
+          timeBoxEl.classList.add('danger');
+        } else {
+          timeBoxEl.classList.remove('danger');
+        }
+      }
+
+      function triggerBump(el) {
+        el.classList.remove('bump');
+        void el.offsetWidth;
+        el.classList.add('bump');
+        window.setTimeout(() => el.classList.remove('bump'), 160);
+      }
+
+      function initBoard() {
+        boardEl.innerHTML = '';
+        holes = [];
+
+        for (let i = 0; i < HOLE_COUNT; i++) {
+          const cell = document.createElement('div');
+          cell.className = 'hole-cell';
+          cell.dataset.index = String(i);
+          cell.setAttribute('role', 'button');
+          cell.setAttribute('tabindex', '0');
+          cell.setAttribute('aria-label', `第 ${i + 1} 號地鼠洞`);
+
+          const back = document.createElement('div');
+          back.className = 'hole-back';
+
+          const stage = document.createElement('div');
+          stage.className = 'mole-stage';
+
+          const mole = document.createElement('div');
+          mole.className = 'mole';
+          mole.innerHTML = MOLE_NORMAL_SVG;
+
+          const frontRim = document.createElement('div');
+          frontRim.className = 'hole-front-rim';
+
+          const missPuff = document.createElement('div');
+          missPuff.className = 'miss-puff';
+
+          stage.appendChild(mole);
+          cell.appendChild(back);
+          cell.appendChild(stage);
+          cell.appendChild(frontRim);
+          cell.appendChild(missPuff);
+
+          cell.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handleHoleInteract(i);
+          });
+
+          cell.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleHoleInteract(i);
+            }
+          });
+
+          boardEl.appendChild(cell);
+          holes.push({ index: i, cell, mole, isUp: false, isWhacked: false });
+        }
+      }
+
+      function clearAllHoleTimers() {
+        holeTimeouts.forEach((timerId) => clearTimeout(timerId));
+        holeTimeouts.clear();
+      }
+
+      function hideMole(holeIndex) {
+        const hole = holes[holeIndex];
+        if (!hole) return;
+
+        if (holeTimeouts.has(holeIndex)) {
+          clearTimeout(holeTimeouts.get(holeIndex));
+          holeTimeouts.delete(holeIndex);
+        }
+
+        hole.isUp = false;
+        hole.isWhacked = false;
+        hole.cell.classList.remove('active', 'whacked');
+        hole.mole.innerHTML = MOLE_NORMAL_SVG;
+      }
+
+      function resetAllHoles() {
+        for (let i = 0; i < HOLE_COUNT; i++) {
+          hideMole(i);
+          holes[i].cell.classList.remove('missed');
+        }
+      }
+
+      function spawnScorePopup(cell, text) {
+        const popup = document.createElement('div');
+        popup.className = 'score-popup';
+        popup.textContent = text;
+        cell.appendChild(popup);
+        popup.addEventListener('animationend', () => popup.remove());
+      }
+
+      function spawnHitStars(cell) {
+        const stars = ['⭐', '✨', '💥'];
+        const offsets = [
+          { dx: '-28px', dy: '-26px' },
+          { dx: '28px', dy: '-22px' },
+          { dx: '0px', dy: '-36px' }
+        ];
+
+        offsets.forEach((off, idx) => {
+          const star = document.createElement('span');
+          star.className = 'hit-star';
+          star.textContent = stars[idx % stars.length];
+          star.style.setProperty('--dx', off.dx);
+          star.style.setProperty('--dy', off.dy);
+          cell.appendChild(star);
+          star.addEventListener('animationend', () => star.remove());
+        });
+      }
+
+      function handleHoleInteract(index) {
+        if (!isPlaying) return;
+        const hole = holes[index];
+        if (!hole) return;
+
+        if (hole.isUp && !hole.isWhacked) {
+          hole.isWhacked = true;
+          hole.isUp = false;
+
+          if (holeTimeouts.has(index)) {
+            clearTimeout(holeTimeouts.get(index));
+            holeTimeouts.delete(index);
+          }
+
+          score += POINTS_PER_HIT;
+          if (score > highScore) {
+            highScore = score;
+            saveHighScore(highScore);
+          }
+
+          updateHUD();
+          triggerBump(scoreBoxEl);
+
+          hole.mole.innerHTML = MOLE_WHACKED_SVG;
+          hole.cell.classList.remove('active');
+          hole.cell.classList.add('whacked');
+
+          spawnScorePopup(hole.cell, `+${POINTS_PER_HIT}`);
+          spawnHitStars(hole.cell);
+
+          const hideAfterHitId = window.setTimeout(() => {
+            holeTimeouts.delete(index);
+            hole.cell.classList.remove('whacked');
+            hole.mole.innerHTML = MOLE_NORMAL_SVG;
+          }, 260);
+          holeTimeouts.set(index, hideAfterHitId);
+        } else {
+          hole.cell.classList.remove('missed');
+          void hole.cell.offsetWidth;
+          hole.cell.classList.add('missed');
+          window.setTimeout(() => hole.cell.classList.remove('missed'), 340);
+        }
+      }
+
+      function pickAvailableHoleIndex() {
+        const activeCount = holes.filter((h) => h.isUp).length;
+        const cfg = getDifficultyConfig(timeLeft);
+        if (activeCount >= cfg.maxSimultaneous) return -1;
+
+        const candidates = holes
+          .filter((h) => !h.isUp && !h.isWhacked && h.index !== lastHoleIndex)
+          .map((h) => h.index);
+
+        const pool = candidates.length > 0
+          ? candidates
+          : holes.filter((h) => !h.isUp && !h.isWhacked).map((h) => h.index);
+
+        if (pool.length === 0) return -1;
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        lastHoleIndex = chosen;
+        return chosen;
+      }
+
+      function popUpMole() {
+        if (!isPlaying) return;
+
+        const cfg = getDifficultyConfig(timeLeft);
+        const holeIdx = pickAvailableHoleIndex();
+
+        if (holeIdx !== -1) {
+          const hole = holes[holeIdx];
+          hole.isUp = true;
+          hole.isWhacked = false;
+          hole.mole.innerHTML = MOLE_NORMAL_SVG;
+          hole.cell.classList.remove('whacked');
+          hole.cell.classList.add('active');
+
+          const jitter = Math.floor(Math.random() * 140) - 70;
+          const stayMs = Math.max(360, cfg.stayDuration + jitter);
+
+          const stayTimer = window.setTimeout(() => hideMole(holeIdx), stayMs);
+          holeTimeouts.set(holeIdx, stayTimer);
+        }
+
+        const nextJitter = Math.floor(Math.random() * 120) - 60;
+        const nextDelay = Math.max(240, cfg.spawnInterval + nextJitter);
+        spawnTimerId = window.setTimeout(popUpMole, nextDelay);
+      }
+
+      function stopTimers() {
+        if (countdownTimerId !== null) {
+          clearInterval(countdownTimerId);
+          countdownTimerId = null;
+        }
+        if (spawnTimerId !== null) {
+          clearTimeout(spawnTimerId);
+          spawnTimerId = null;
+        }
+        clearAllHoleTimers();
+      }
+
+      function startGame() {
+        stopTimers();
+        resetAllHoles();
+
+        score = 0;
+        timeLeft = GAME_DURATION;
+        isPlaying = true;
+        lastHoleIndex = -1;
+
+        startOverlayEl.classList.add('hidden');
+        endOverlayEl.classList.add('hidden');
+        newRecordTagEl.classList.remove('show');
+
+        updateHUD();
+        updateDifficultyUI();
+        popUpMole();
+
+        countdownTimerId = window.setInterval(() => {
+          timeLeft -= 1;
+          if (timeLeft <= 0) {
+            timeLeft = 0;
+            updateHUD();
+            finishGame();
+            return;
+          }
+          updateHUD();
+          updateDifficultyUI();
+        }, 1000);
+      }
+
+      function finishGame() {
+        isPlaying = false;
+        stopTimers();
+        resetAllHoles();
+
+        const prevHigh = loadHighScore();
+        const brokeRecord = score > 0 && score >= prevHigh;
+
+        if (score > highScore) {
+          highScore = score;
+          saveHighScore(highScore);
+        }
+
+        updateHUD();
+
+        finalScoreEl.textContent = String(score);
+        finalHighScoreEl.textContent = String(highScore);
+
+        if (brokeRecord) {
+          newRecordTagEl.classList.add('show');
+        } else {
+          newRecordTagEl.classList.remove('show');
+        }
+
+        if (score >= 300) {
+          resultEmojiEl.textContent = '👑';
+          resultTitleEl.textContent = '打地鼠大師！';
+          resultCommentEl.textContent = '反應神速！地鼠看到你都要躲起來了！';
+        } else if (score >= 160) {
+          resultEmojiEl.textContent = '🎉';
+          resultTitleEl.textContent = '成績超亮眼！';
+          resultCommentEl.textContent = '手速相當俐落，再專心一點就能衝上更高分！';
+        } else if (score >= 60) {
+          resultEmojiEl.textContent = '😊';
+          resultTitleEl.textContent = '不錯的開始！';
+          resultCommentEl.textContent = '已經掌握節奏了，再挑戰一次突破自己吧！';
+        } else {
+          resultEmojiEl.textContent = '🐹';
+          resultTitleEl.textContent = '時間到！';
+          resultCommentEl.textContent = '地鼠跑太快了嗎？按下重新開始再來一局！';
+        }
+
+        endOverlayEl.classList.remove('hidden');
+      }
+
+      startBtnEl.addEventListener('click', startGame);
+      restartModalBtnEl.addEventListener('click', startGame);
+      restartBarBtnEl.addEventListener('click', startGame);
+
+      initBoard();
+      updateHUD();
+      updateDifficultyUI();
+    })();
+  </script>
+</body>
+</html>
